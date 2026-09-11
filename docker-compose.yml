@@ -1,0 +1,86 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: quantedge_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER wajib diisi -- copy .env.example ke .env di root project}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD wajib diisi -- copy .env.example ke .env di root project}
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB wajib diisi -- copy .env.example ke .env di root project}
+    ports:
+      # Bind ke 127.0.0.1 saja (bukan 0.0.0.0): tetap bisa diakses dari host
+      # untuk dev native (backend dijalankan di luar Docker), tapi TIDAK
+      # ter-expose ke jaringan/publik di luar mesin ini.
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - quantedge_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: quantedge_redis
+    restart: unless-stopped
+    # Redis image resmi tidak membaca env var untuk auth -- password
+    # disuntikkan lewat --requirepass di command startup.
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:?REDIS_PASSWORD wajib diisi -- copy .env.example ke .env di root project}"]
+    ports:
+      # Sama seperti postgres -- localhost-only, bukan 0.0.0.0.
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - quantedge_redis_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli --no-auth-warning -a ${REDIS_PASSWORD} ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  migrate:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: quantedge_migrate
+    env_file:
+      - ./backend/.env
+    environment:
+      # Override DATABASE_URL dari .env: di dalam jaringan Docker Compose,
+      # Postgres dijangkau lewat nama service ("postgres"), bukan "localhost"
+      # (yang di .env sengaja mengarah ke localhost untuk dev native/host).
+      # Kredensial diambil dari POSTGRES_USER/PASSWORD/DB (root .env), BUKAN
+      # di-hardcode di sini.
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: quantedge_backend
+    restart: unless-stopped
+    env_file:
+      - ./backend/.env
+    environment:
+      # Sama seperti migrate -- arahkan ke nama service, bukan localhost,
+      # dan pakai kredensial dari environment variable, bukan hardcoded.
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+volumes:
+  quantedge_postgres_data:
+  quantedge_redis_data:

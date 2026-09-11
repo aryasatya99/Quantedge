@@ -1,0 +1,51 @@
+# Docker Compose (kredensial Postgres/Redis untuk docker-compose.yml)
+.env
+
+# Backend
+**/__pycache__/
+backend/.venv/
+backend/.env
+backend/.pytest_cache/
+backend/.coverage
+backend/htmlcov/
+
+# Flutter
+frontend/quantedge_app/build/
+frontend/quantedge_app/.dart_tool/
+frontend/quantedge_app/.flutter-plugins
+frontend/quantedge_app/.flutter-plugins-dependencies
+frontend/quantedge_app/coverage/
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Python virtualenv
+.venv/
+venv/
+env/
+
+# Claude Code lokal
+.claude/
+
+# Launcher pribadi
+Launch QuantEdge.command
+
+# Screenshot debug Flutter
+frontend/quantedge_app/flutter_*.png
+/flutter_*.png
+
+# Artefak generik
+*.log
+*.db
+*.sqlite
+*.sqlite3
+.coverage
+coverage.xml
+htmlcov/
+.pytest_cache/
+*.pyc
